@@ -12,6 +12,7 @@ contextBridge.exposeInMainWorld('tinywatchDesktop', {
 const BTN_CLASS = 'rounded-lg p-2 text-gray-300 transition-colors hover:bg-white/10 hover:text-yellow-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-yellow-400';
 const svg = (body) => `<svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true">${body}</svg>`;
 const ICONS = {
+  remote: svg('<rect x="7" y="3" width="10" height="18" rx="2.5"/><path stroke-linecap="round" d="M11 17.5h2"/>'),
   min: svg('<path stroke-linecap="round" d="M5 12h14"/>'),
   max: svg('<rect x="5" y="5" width="14" height="14" rx="2"/>'),
   restore: svg('<rect x="5" y="8" width="11" height="11" rx="2"/><path stroke-linecap="round" d="M9 5h8a2 2 0 0 1 2 2v8"/>'),
@@ -40,6 +41,7 @@ function buildGroup() {
   sep.setAttribute('aria-hidden', 'true');
   group.append(
     sep,
+    button('Phone remote', ICONS.remote, 'remote:open'),
     button('Minimize', ICONS.min, 'win:minimize'),
     button(maximized ? 'Restore' : 'Maximize', maximized ? ICONS.restore : ICONS.max, 'win:toggle-max', 'tw-wc-max'),
     button('Close', ICONS.close, 'win:close', 'tw-wc-close'),

@@ -1,6 +1,6 @@
 {
   "name": "tinywatch-desktop",
-  "version": "1.0.9",
+  "version": "1.1.0",
   "description": "Tinywatch desktop app",
   "main": "main.js",
   "scripts": {
@@ -40,6 +40,11 @@
       "offline.html",
       "update.html",
       "update-preload.js",
+      "remote.js",
+      "catalog.js",
+      "remote.html",
+      "pair.html",
+      "pair-preload.js",
       "build/icon.png"
     ]
   },
@@ -49,6 +54,7 @@
   },
   "dependencies": {
     "@xhayper/discord-rpc": "^1.5.1",
-    "electron-updater": "^6.8.9"
+    "electron-updater": "^6.8.9",
+    "qrcode": "^1.5.4"
   }
 }

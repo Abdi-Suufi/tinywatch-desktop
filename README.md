@@ -19,6 +19,7 @@
 - **Clean desktop window.** Tinywatch in its own app, with a slim title bar that matches the site and follows your system's light or dark mode.
 - **Fewer popups.** Blocks popup windows and known ad requests from embedded players.
 - **Discord status.** Shows on your Discord profile what you're watching, the season and episode, and how far in you are.
+- **Phone remote.** Click the phone icon in the top bar and scan the QR code to control Tinywatch from your phone (same Wi-Fi, no app install needed): play, pause, skip, scrub, volume, and next/previous episode. You can also search, browse and pick any movie, show or episode from your phone and it starts playing on your PC.
 - **Automatic updates.** New versions download in the background and install when you restart the app.
 - **Always up to date.** Website updates appear instantly, with no new download needed.
 

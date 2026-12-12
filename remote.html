@@ -1,0 +1,756 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0a0a0a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Remote">
+<link rel="apple-touch-icon" href="/icon.png">
+<link rel="icon" href="/icon.png">
+<title>Tinywatch Remote</title>
+<style>
+  :root {
+    --bg: #0a0a0a; --fg: #f5f5f5; --muted: #a1a1aa; --border: rgba(234, 179, 8, .2);
+    --panel: rgba(255, 255, 255, .06); --accent: #eab308; --on-accent: #111;
+    --top: env(safe-area-inset-top); --bottom: env(safe-area-inset-bottom);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg); color: var(--fg); }
+  body {
+    font: 15px/1.4 system-ui, -apple-system, 'Segoe UI', sans-serif;
+    max-width: 520px; margin: 0 auto; min-height: 100vh;
+    padding: calc(var(--top) + 16px) 18px calc(var(--bottom) + 84px);
+    user-select: none; -webkit-user-select: none; overscroll-behavior-y: none; touch-action: manipulation;
+  }
+  body.sheet-open { overflow: hidden; }
+  header { display: flex; align-items: center; gap: 10px; margin-bottom: 18px; }
+  header img { width: 28px; height: 28px; border-radius: 7px; }
+  header h1 { margin: 0; font-size: 17px; font-weight: 700; flex: 1; }
+  .status { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #71717a; }
+  .status.on .dot { background: #22c55e; }
+  .status.off .dot { background: #ef4444; }
+
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 18px; padding: 16px; }
+  .stack { display: flex; flex-direction: column; gap: 20px; }
+
+  /* ---- Remote tab ---- */
+  .now { min-height: 84px; display: flex; gap: 14px; align-items: center; }
+  .now img { width: 56px; height: 84px; border-radius: 10px; object-fit: cover; flex: none; background: var(--panel); }
+  .now .txt { min-width: 0; flex: 1; }
+  .label { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+  .title { font-size: 19px; font-weight: 700; margin-top: 3px; overflow: hidden;
+           display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .sub { color: var(--muted); font-size: 14px; margin-top: 2px; }
+
+  .scrub { display: flex; flex-direction: column; gap: 6px; }
+  .times { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+  input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 28px; background: transparent; margin: 0; --p: 0%; }
+  input[type=range]::-webkit-slider-runnable-track {
+    height: 6px; border-radius: 3px;
+    background: linear-gradient(to right, var(--accent) var(--p), rgba(255, 255, 255, .15) var(--p));
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 20px; height: 20px; border-radius: 50%; margin-top: -7px;
+    background: var(--fg); border: 0; box-shadow: 0 1px 4px rgba(0, 0, 0, .4);
+  }
+  input[type=range]::-moz-range-track { height: 6px; border-radius: 3px; background: rgba(255, 255, 255, .15); }
+  input[type=range]::-moz-range-progress { height: 6px; border-radius: 3px; background: var(--accent); }
+  input[type=range]::-moz-range-thumb { width: 20px; height: 20px; border-radius: 50%; background: var(--fg); border: 0; }
+  input[type=range]:disabled { opacity: .35; }
+
+  button {
+    font: inherit; color: var(--fg); background: var(--panel); border: 1px solid var(--border);
+    border-radius: 16px; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    cursor: pointer; transition: transform .08s, filter .15s;
+  }
+  button:active { transform: scale(.95); filter: brightness(1.3); }
+  button:disabled { opacity: .35; pointer-events: none; }
+  button svg { width: 22px; height: 22px; flex: none; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 700; }
+
+  .transport { display: grid; grid-template-columns: 1fr 1fr 1.5fr 1fr 1fr; gap: 10px; align-items: center; }
+  .transport button { aspect-ratio: 1; flex-direction: column; gap: 2px; font-size: 11px; font-weight: 700; }
+  .transport .play { border-radius: 50%; }
+  .transport .play svg { width: 38px; height: 38px; }
+
+  .eps { display: grid; grid-template-columns: 1fr 1.3fr 1fr; gap: 10px; }
+  .eps button { height: 50px; font-size: 13px; font-weight: 600; }
+
+  .volume { display: flex; align-items: center; gap: 12px; }
+  .volume button { width: 48px; height: 48px; flex: none; }
+
+  .extra { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+  .extra button { height: 56px; font-size: 13px; font-weight: 600; flex-direction: column; gap: 2px; }
+  .extra button svg { width: 20px; height: 20px; }
+
+  /* ---- Browse tab ---- */
+  .searchbar { position: sticky; top: 0; z-index: 5; margin: 0 -18px; padding: 8px 18px 10px; background: var(--bg); }
+  .field { position: relative; }
+  .field svg { position: absolute; left: 13px; top: 50%; transform: translateY(-50%); width: 18px; height: 18px; color: var(--muted); pointer-events: none; }
+  .field input {
+    width: 100%; font: inherit; font-size: 16px; color: var(--fg); background: var(--panel);
+    border: 1px solid var(--border); border-radius: 14px; padding: 12px 40px 12px 40px; outline: none; -webkit-appearance: none;
+  }
+  .field input:focus { border-color: var(--accent); }
+  .field input::-webkit-search-cancel-button { -webkit-appearance: none; display: none; }
+  .field .clear { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 32px; height: 32px; border: 0; background: transparent; border-radius: 10px; color: var(--muted); }
+  .chips { display: flex; gap: 8px; margin-top: 10px; overflow-x: auto; scrollbar-width: none; }
+  .chips::-webkit-scrollbar { display: none; }
+  .chip { flex: none; padding: 7px 14px; border-radius: 999px; font-size: 13px; font-weight: 600; }
+  .chip.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+
+  .row-title { font-size: 16px; font-weight: 700; margin: 18px 0 10px; }
+  .row { display: flex; gap: 10px; overflow-x: auto; margin: 0 -18px; padding: 0 18px 4px; scroll-snap-type: x proximity; scrollbar-width: none; }
+  .row::-webkit-scrollbar { display: none; }
+  .row .tile { width: 112px; flex: none; scroll-snap-align: start; }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px 10px; margin-top: 8px; }
+  .tile { cursor: pointer; min-width: 0; }
+  .tile .poster { position: relative; aspect-ratio: 2 / 3; border-radius: 12px; overflow: hidden; background: var(--panel); border: 1px solid var(--border); }
+  .tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .tile .badge { position: absolute; top: 6px; left: 6px; font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 6px; background: rgba(0, 0, 0, .7); color: #fff; }
+  .tile .name { font-size: 12.5px; font-weight: 600; margin-top: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tile .meta { font-size: 11.5px; color: var(--muted); }
+  .tile:active .poster { transform: scale(.97); }
+  .empty { text-align: center; color: var(--muted); padding: 40px 12px; }
+  .empty h2 { color: var(--fg); font-size: 17px; margin: 0 0 6px; }
+  .spinner { width: 26px; height: 26px; margin: 40px auto; border-radius: 50%; border: 3px solid var(--panel); border-top-color: var(--accent); animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ---- Title sheet ---- */
+  .sheet { position: fixed; inset: 0; z-index: 20; background: var(--bg); overflow-y: auto; overscroll-behavior: contain; }
+  .sheet .inner { max-width: 520px; margin: 0 auto; padding-bottom: calc(var(--bottom) + 24px); }
+  .hero { position: relative; aspect-ratio: 16 / 9; background: var(--panel) center / cover no-repeat; }
+  .hero::after { content: ''; position: absolute; inset: 0; background: linear-gradient(to bottom, rgba(0, 0, 0, .35), transparent 40%, var(--bg)); }
+  .sheet .close {
+    position: fixed; z-index: 2; top: calc(var(--top) + 12px); left: 12px; width: 40px; height: 40px; border-radius: 50%;
+    background: rgba(0, 0, 0, .6); border-color: rgba(255, 255, 255, .15); color: #fff; backdrop-filter: blur(8px);
+  }
+  .head { display: flex; gap: 14px; padding: 0 18px; margin-top: -60px; position: relative; z-index: 1; align-items: flex-end; }
+  .head img { width: 96px; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 12px; border: 1px solid var(--border); flex: none; background: var(--panel); }
+  .head h2 { margin: 0; font-size: 21px; line-height: 1.2; }
+  .head .meta { color: var(--muted); font-size: 13px; margin-top: 4px; }
+  .body { padding: 14px 18px 0; display: flex; flex-direction: column; gap: 14px; }
+  .overview { color: var(--muted); font-size: 14px; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+  .overview.open { -webkit-line-clamp: unset; }
+  .playbig { height: 52px; font-size: 16px; }
+  .seasons { display: flex; gap: 8px; overflow-x: auto; margin: 0 -18px; padding: 0 18px; scrollbar-width: none; }
+  .seasons::-webkit-scrollbar { display: none; }
+  .ep { display: flex; gap: 12px; align-items: center; padding: 8px; border-radius: 14px; cursor: pointer; border: 1px solid transparent; }
+  .ep:active { background: var(--panel); }
+  .ep.current { border-color: var(--accent); background: var(--panel); }
+  .ep .still { position: relative; width: 128px; aspect-ratio: 16 / 9; border-radius: 9px; overflow: hidden; background: var(--panel); flex: none; }
+  .ep .still img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .ep .still span { position: absolute; bottom: 4px; left: 4px; font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 5px; background: rgba(0, 0, 0, .7); color: #fff; }
+  .ep .info { min-width: 0; flex: 1; }
+  .ep .info b { display: block; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ep .info small { color: var(--muted); font-size: 12px; }
+  .ep.upcoming { opacity: .45; pointer-events: none; }
+
+  /* ---- Tab bar ---- */
+  nav.tabs {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; display: flex; justify-content: center; gap: 8px;
+    padding: 8px 18px calc(var(--bottom) + 8px); background: color-mix(in srgb, var(--bg) 88%, transparent);
+    border-top: 1px solid var(--border); backdrop-filter: blur(14px);
+  }
+  nav.tabs button { flex: 1; max-width: 240px; height: 50px; border: 0; background: transparent; color: var(--muted); flex-direction: column; gap: 2px; font-size: 11px; font-weight: 700; border-radius: 12px; }
+  nav.tabs button.on { color: var(--accent); background: var(--panel); }
+
+  .toast {
+    position: fixed; left: 50%; bottom: calc(var(--bottom) + 84px); transform: translateX(-50%); z-index: 30;
+    background: var(--fg); color: var(--bg); font-size: 13px; font-weight: 600; padding: 9px 14px; border-radius: 12px;
+    opacity: 0; transition: opacity .2s; pointer-events: none; white-space: nowrap;
+  }
+  .toast.show { opacity: 1; }
+
+  .notice { text-align: center; color: var(--muted); padding: 40px 10px; }
+  .notice h2 { color: var(--fg); font-size: 18px; margin: 0 0 8px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+  <header>
+    <img src="/icon.png" alt="">
+    <h1>Tinywatch Remote</h1>
+    <div class="status" id="status"><span class="dot"></span><span id="statusText">Connecting</span></div>
+  </header>
+
+  <div class="notice card" id="notice" hidden>
+    <h2 id="noticeTitle"></h2>
+    <div id="noticeText"></div>
+  </div>
+
+  <main id="app">
+    <!-- Remote -->
+    <section id="tab-remote" class="stack">
+      <div class="card now" id="nowCard">
+        <img id="nowPoster" alt="" hidden>
+        <div class="txt">
+          <div class="label" id="nowLabel">Now playing</div>
+          <div class="title" id="title">Nothing playing</div>
+          <div class="sub" id="sub">Start something on your PC</div>
+        </div>
+      </div>
+
+      <div class="scrub">
+        <input type="range" id="seek" min="0" max="1000" value="0" step="1" disabled aria-label="Position">
+        <div class="times"><span id="cur">0:00</span><span id="dur">0:00</span></div>
+      </div>
+
+      <div class="transport">
+        <button data-cmd="seek" data-value="-30" aria-label="Back 30 seconds"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>30</button>
+        <button data-cmd="seek" data-value="-10" aria-label="Back 10 seconds"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>10</button>
+        <button class="play primary" id="play" data-cmd="toggle" aria-label="Play or pause"></button>
+        <button data-cmd="seek" data-value="10" aria-label="Forward 10 seconds"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>10</button>
+        <button data-cmd="seek" data-value="30" aria-label="Forward 30 seconds"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>30</button>
+      </div>
+
+      <div class="eps" id="eps" hidden>
+        <button data-cmd="prevEp" data-always aria-label="Previous episode"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h2v14H6zM20 6.2v11.6a.8.8 0 0 1-1.2.7L10 12.7a.8.8 0 0 1 0-1.4l8.8-5.8a.8.8 0 0 1 1.2.7z"/></svg>Prev</button>
+        <button id="episodesBtn" data-always aria-label="Episode list"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg>Episodes</button>
+        <button data-cmd="nextEp" data-always aria-label="Next episode">Next<svg viewBox="0 0 24 24" fill="currentColor"><path d="M16 5h2v14h-2zM4 6.2v11.6a.8.8 0 0 0 1.2.7l8.8-5.8a.8.8 0 0 0 0-1.4L5.2 5.5A.8.8 0 0 0 4 6.2z"/></svg></button>
+      </div>
+
+      <div class="volume">
+        <button id="mute" data-cmd="mute" aria-label="Mute"></button>
+        <input type="range" id="vol" min="0" max="100" value="100" step="1" disabled aria-label="Volume">
+      </div>
+
+      <div class="extra">
+        <button data-cmd="back" data-always aria-label="Go back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>Back</button>
+        <button data-cmd="home" data-always aria-label="Home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg>Home</button>
+        <button data-cmd="fullscreen" id="fs" aria-label="Fullscreen"></button>
+      </div>
+    </section>
+
+    <!-- Browse -->
+    <section id="tab-browse" hidden>
+      <div class="searchbar">
+        <div class="field">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+          <input id="q" type="search" placeholder="Search movies, shows, and anime" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search">
+          <button class="clear" id="qClear" aria-label="Clear search" hidden>✕</button>
+        </div>
+        <div class="chips" id="kinds">
+          <button class="chip on" data-kind="all">All</button>
+          <button class="chip" data-kind="movie">Movies</button>
+          <button class="chip" data-kind="tv">Shows</button>
+          <button class="chip" data-kind="anime">Anime</button>
+        </div>
+      </div>
+      <div id="results"></div>
+    </section>
+  </main>
+
+  <!-- Title details -->
+  <div class="sheet" id="sheet" hidden>
+    <button class="close" id="sheetClose" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M15 18l-6-6 6-6"/></svg></button>
+    <div class="inner" id="sheetBody"></div>
+  </div>
+
+  <nav class="tabs" id="tabs">
+    <button class="on" data-tab="remote"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2.5" width="12" height="19" rx="3"/><circle cx="12" cy="9" r="2.5"/><path d="M10 15h4M10 18h4"/></svg>Remote</button>
+    <button data-tab="browse"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>Browse</button>
+  </nav>
+
+  <div class="toast" id="toast"></div>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+  const ICON = {
+    play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg>',
+    pause: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.2"/><rect x="14" y="5" width="4" height="14" rx="1.2"/></svg>',
+    vol: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>',
+    muted: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H3v6h3l5 4z"/><path d="M22 9l-6 6M16 9l6 6"/></svg>',
+    full: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>',
+    exitFull: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>',
+    playSm: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg>',
+  };
+
+  // Small DOM builder: h('div', { class: 'x', onclick }, child, 'text', ...)
+  function h(tag, attrs, ...kids) {
+    const el = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (v == null || v === false) continue;
+      if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+      else if (k === 'html') el.innerHTML = v;
+      else el.setAttribute(k, v === true ? '' : v);
+    }
+    for (const kid of kids.flat()) if (kid != null && kid !== false) el.append(kid);
+    return el;
+  }
+
+  // The token arrives in the QR code link; keep it for later visits too
+  const params = new URLSearchParams(location.search);
+  let token = params.get('t') || localStorage.getItem('tw-remote-token') || '';
+  if (params.get('t')) localStorage.setItem('tw-remote-token', token);
+  const q = (path, extra = {}) => path + '?' + new URLSearchParams({ t: token, ...extra });
+
+  if (token) {
+    document.head.append(h('link', { rel: 'manifest', href: '/manifest.webmanifest?t=' + encodeURIComponent(token) }));
+  }
+
+  let state = { hasVideo: false };
+  let dragging = false;
+  let lastColors = '';
+
+  const fmt = (sec) => {
+    if (!isFinite(sec)) return '0:00';
+    const s = Math.max(0, Math.floor(sec));
+    const hh = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), ss = String(s % 60).padStart(2, '0');
+    return hh ? `${hh}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
+  };
+  const fill = (input) => input.style.setProperty('--p', (input.value - input.min) / (input.max - input.min) * 100 + '%');
+  const epLabel = (s, e) => `S${s} · E${e}`;
+
+  let toastTimer;
+  function toast(text) {
+    $('toast').textContent = text;
+    $('toast').classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => $('toast').classList.remove('show'), 1800);
+  }
+
+  function setStatus(kind, text) {
+    $('status').className = 'status ' + kind;
+    $('statusText').textContent = text;
+  }
+
+  function showNotice(title, text) {
+    $('noticeTitle').textContent = title;
+    $('noticeText').textContent = text;
+    $('notice').hidden = false;
+    $('app').hidden = true;
+    $('tabs').hidden = true;
+  }
+
+  function applyColors(c) {
+    const key = JSON.stringify(c || null);
+    if (!c || key === lastColors) return;
+    lastColors = key;
+    const root = document.documentElement.style;
+    const set = (name, value) => { if (value) root.setProperty(name, value); };
+    set('--bg', c.bg); set('--fg', c.fg); set('--muted', c.muted);
+    set('--border', c.border); set('--accent', c.accent);
+    if (c.bg) document.querySelector('meta[name=theme-color]').content = c.bg;
+    // Dark or white text on the accent, whichever contrasts more (WCAG)
+    const rgb = (c.accent || '').match(/\d+(\.\d+)?/g);
+    if (rgb) {
+      const lin = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+      const [r, g, b] = rgb.slice(0, 3).map(Number).map(lin);
+      const L = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      set('--on-accent', (L + 0.05) / 0.0555 >= 1.05 / (L + 0.05) ? '#111' : '#fff');
+    }
+  }
+
+  // ---- API ----
+
+  async function api(path, extra) {
+    const r = await fetch(q(path, extra), { cache: 'no-store' });
+    if (r.status === 401) { unpaired(); throw new Error('unpaired'); }
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw Object.assign(new Error(data.error || 'FAILED'), { code: data.error || 'FAILED' });
+    return data;
+  }
+
+  async function cmd(name, value) {
+    if (navigator.vibrate) navigator.vibrate(8);
+    try {
+      const r = await fetch(q('/api/cmd'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ cmd: name, value }),
+      });
+      if (r.status === 401) unpaired();
+    } catch {}
+  }
+
+  // Title details for the poster on the now-playing card, cached by type/id
+  const titles = new Map();
+  function getTitle(type, id) {
+    const key = type + id;
+    if (!titles.has(key)) titles.set(key, api('/api/title', { type, id }).catch((e) => { titles.delete(key); throw e; }));
+    return titles.get(key);
+  }
+
+  // ---- Remote tab ----
+
+  let nowKey = '';
+  function renderNow() {
+    const n = state.now;
+    const key = n && state.catalog ? n.type + n.id : '';
+    if (key === nowKey) return;
+    nowKey = key;
+    $('nowPoster').hidden = true;
+    if (!key) return;
+    getTitle(n.type, n.id).then((t) => {
+      if (nowKey !== key || !t.poster) return;
+      $('nowPoster').src = t.poster;
+      $('nowPoster').hidden = false;
+    }).catch(() => {});
+  }
+
+  function render() {
+    const s = state;
+    const has = !!s.hasVideo;
+    applyColors(s.colors);
+    const title = (s.title || '').replace(/\s*-\s*S\d+E\d+$/i, '');
+    $('nowLabel').textContent = has ? (s.paused ? 'Paused' : 'Now playing') : (s.now ? 'Loading' : 'On your PC');
+    $('title').textContent = title || (has ? 'Watching on Tinywatch' : 'Browsing Tinywatch');
+    $('sub').textContent = s.now?.type === 'tv' ? `Season ${s.now.season} · Episode ${s.now.episode}`
+      : has ? (s.episode || '') : 'Pick something in Browse to play it on your PC';
+    $('play').innerHTML = has && !s.paused ? ICON.pause : ICON.play;
+    $('mute').innerHTML = has && (s.muted || s.volume === 0) ? ICON.muted : ICON.vol;
+    $('fs').innerHTML = (s.fullscreen ? ICON.exitFull : ICON.full) + (s.fullscreen ? 'Exit full' : 'Fullscreen');
+    $('eps').hidden = s.now?.type !== 'tv';
+    $('episodesBtn').disabled = !s.catalog;
+
+    for (const b of document.querySelectorAll('#tab-remote button[data-cmd]')) {
+      if (!('always' in b.dataset)) b.disabled = !has;
+    }
+    $('seek').disabled = !has;
+    $('vol').disabled = !has;
+
+    if (!dragging) {
+      $('seek').value = has && s.d ? Math.round(s.t / s.d * 1000) : 0;
+      $('cur').textContent = fmt(has ? s.t : 0);
+    }
+    $('dur').textContent = fmt(has ? s.d : 0);
+    if (has && document.activeElement !== $('vol')) $('vol').value = Math.round((s.muted ? 0 : s.volume) * 100);
+    fill($('seek'));
+    fill($('vol'));
+    renderNow();
+    if (!$('tab-browse').hidden && !browseLoaded) loadBrowse();
+  }
+
+  for (const b of document.querySelectorAll('#tab-remote button[data-cmd]')) {
+    b.addEventListener('click', () => {
+      const v = b.dataset.value;
+      if (b.dataset.cmd === 'toggle' && state.hasVideo) { state.paused = !state.paused; render(); }
+      if (b.dataset.cmd === 'nextEp') toast('Next episode');
+      if (b.dataset.cmd === 'prevEp') toast('Previous episode');
+      cmd(b.dataset.cmd, v === undefined ? undefined : Number(v));
+    });
+  }
+  $('episodesBtn').addEventListener('click', () => {
+    if (state.now?.type === 'tv') openTitle('tv', state.now.id, state.now.season);
+  });
+
+  // Scrubbing: preview the time while dragging, seek on release
+  const seek = $('seek');
+  seek.addEventListener('input', () => {
+    dragging = true;
+    fill(seek);
+    $('cur').textContent = fmt(seek.value / 1000 * (state.d || 0));
+  });
+  seek.addEventListener('change', () => {
+    const to = seek.value / 1000 * (state.d || 0);
+    state.t = to;
+    dragging = false;
+    cmd('seekTo', to);
+  });
+
+  // Volume: send while dragging, at most every 120ms
+  const vol = $('vol');
+  let volTimer = null;
+  vol.addEventListener('input', () => {
+    fill(vol);
+    if (volTimer) return;
+    volTimer = setTimeout(() => { volTimer = null; cmd('volume', vol.value / 100); }, 120);
+  });
+  vol.addEventListener('change', () => cmd('volume', vol.value / 100));
+
+  // ---- Tabs ----
+
+  function showTab(name) {
+    for (const b of document.querySelectorAll('#tabs button')) b.classList.toggle('on', b.dataset.tab === name);
+    $('tab-remote').hidden = name !== 'remote';
+    $('tab-browse').hidden = name !== 'browse';
+    scrollTo(0, 0);
+    if (name === 'browse' && !browseLoaded) loadBrowse();
+  }
+  for (const b of document.querySelectorAll('#tabs button')) b.addEventListener('click', () => showTab(b.dataset.tab));
+
+  // ---- Browse tab ----
+
+  let browseLoaded = false;
+  let kind = 'all';
+  let searchSeq = 0;
+  let searchTimer = null;
+  let homeData = null;
+
+  function tile(it) {
+    const meta = [it.year, it.type === 'movie' ? 'Movie' : it.anime ? 'Anime' : 'Show'].filter(Boolean).join(' · ');
+    return h('div', { class: 'tile', role: 'button', onclick: () => openTitle(it.type, it.id) },
+      h('div', { class: 'poster' },
+        h('img', { src: it.poster, alt: '', loading: 'lazy' }),
+        it.rating ? h('span', { class: 'badge' }, '★ ' + it.rating.toFixed(1)) : null),
+      h('div', { class: 'name' }, it.title),
+      h('div', { class: 'meta' }, meta));
+  }
+
+  function emptyState(title, text) {
+    return h('div', { class: 'empty' }, h('h2', {}, title), h('div', {}, text));
+  }
+
+  function catalogError(err) {
+    if (err.code === 'BAD_KEY') return emptyState('Search isn’t working right now', 'TMDB rejected the search key. On your PC, click the phone icon in Tinywatch’s top bar to check it.');
+    return emptyState('Couldn’t load that', 'Check that your PC is online, then try again.');
+  }
+
+  function renderHome() {
+    const box = $('results');
+    box.replaceChildren();
+    const wanted = { all: null, movie: 'Popular movies', tv: 'Popular shows', anime: 'Popular anime' }[kind];
+    for (const row of homeData.rows) {
+      if (wanted && row.title !== wanted) continue;
+      if (!row.items.length) continue;
+      if (wanted) {
+        box.append(h('div', { class: 'row-title' }, row.title), h('div', { class: 'grid' }, row.items.map(tile)));
+      } else {
+        box.append(h('div', { class: 'row-title' }, row.title), h('div', { class: 'row' }, row.items.map(tile)));
+      }
+    }
+  }
+
+  async function loadBrowse() {
+    browseLoaded = true;
+    if ($('q').value.trim()) return runSearch();
+    if (homeData) return renderHome();
+    $('results').replaceChildren(h('div', { class: 'spinner' }));
+    try {
+      homeData = await api('/api/home');
+      if (!$('q').value.trim()) renderHome();
+    } catch (err) {
+      browseLoaded = false;
+      if (err.message !== 'unpaired') $('results').replaceChildren(catalogError(err));
+    }
+  }
+
+  async function runSearch() {
+    const text = $('q').value.trim();
+    $('qClear').hidden = !text;
+    const seq = ++searchSeq;
+    if (!text) { if (homeData) renderHome(); else loadBrowse(); return; }
+    $('results').replaceChildren(h('div', { class: 'spinner' }));
+    try {
+      const data = await api('/api/search', { q: text, kind });
+      if (seq !== searchSeq) return;
+      $('results').replaceChildren(data.results.length
+        ? h('div', { class: 'grid' }, data.results.map(tile))
+        : emptyState('No results', `Nothing found for “${text}”.`));
+    } catch (err) {
+      if (seq === searchSeq && err.message !== 'unpaired') $('results').replaceChildren(catalogError(err));
+    }
+  }
+
+  $('q').addEventListener('input', () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(runSearch, 300);
+  });
+  $('q').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { clearTimeout(searchTimer); runSearch(); $('q').blur(); }
+  });
+  $('qClear').addEventListener('click', () => { $('q').value = ''; runSearch(); $('q').focus(); });
+  for (const chip of document.querySelectorAll('#kinds .chip')) {
+    chip.addEventListener('click', () => {
+      kind = chip.dataset.kind;
+      for (const c of document.querySelectorAll('#kinds .chip')) c.classList.toggle('on', c === chip);
+      runSearch();
+    });
+  }
+
+  // ---- Title sheet ----
+
+  let sheetSeq = 0;
+
+  function play(target) {
+    cmd('open', target);
+    toast('Playing on your PC');
+    closeSheet();
+    showTab('remote');
+  }
+
+  async function openTitle(type, id, seasonN) {
+    const seq = ++sheetSeq;
+    const body = $('sheetBody');
+    body.replaceChildren(h('div', { class: 'hero' }), h('div', { class: 'spinner' }));
+    if ($('sheet').hidden) {
+      $('sheet').hidden = false;
+      document.body.classList.add('sheet-open');
+      history.pushState({ sheet: true }, '');
+    }
+    $('sheet').scrollTop = 0;
+    let t;
+    try {
+      t = await getTitle(type, id);
+    } catch (err) {
+      if (seq === sheetSeq) body.replaceChildren(h('div', { style: 'height:70px' }), catalogError(err));
+      return;
+    }
+    if (seq !== sheetSeq) return;
+
+    const now = state.now && state.now.type === type && state.now.id === id ? state.now : null;
+    const meta = [t.year, t.rating ? '★ ' + t.rating.toFixed(1) : null,
+      t.runtime ? (type === 'movie' ? `${Math.floor(t.runtime / 60) ? Math.floor(t.runtime / 60) + 'h ' : ''}${t.runtime % 60}m` : `${t.runtime}m episodes`) : null,
+      t.genres.join(', ') || null].filter(Boolean).join(' · ');
+
+    const overview = h('div', { class: 'overview', onclick: (e) => e.currentTarget.classList.toggle('open') }, t.overview);
+    const parts = [
+      h('div', { class: 'hero', style: t.backdrop ? `background-image:url("${t.backdrop}")` : null }),
+      h('div', { class: 'head' },
+        t.poster ? h('img', { src: t.poster, alt: '' }) : null,
+        h('div', {}, h('h2', {}, t.title), h('div', { class: 'meta' }, meta))),
+    ];
+    const content = h('div', { class: 'body' });
+
+    if (type === 'movie') {
+      content.append(h('button', { class: 'primary playbig', onclick: () => play({ type: 'movie', id }), html: ICON.playSm + 'Play on PC' }));
+      if (t.overview) content.append(overview);
+    } else {
+      const start = now ? { season: now.season, episode: now.episode } : { season: t.seasons.find((s) => s.n > 0)?.n ?? 1, episode: 1 };
+      content.append(h('button', {
+        class: 'primary playbig',
+        onclick: () => play({ type: 'tv', id, ...start }),
+        html: ICON.playSm + (now ? `Restart ${epLabel(start.season, start.episode)}` : `Play ${epLabel(start.season, start.episode)}`),
+      }));
+      if (t.overview) content.append(overview);
+      const seasonsBar = h('div', { class: 'seasons' });
+      const list = h('div', {});
+      content.append(seasonsBar, list);
+
+      let jumpToCurrent = seasonN != null;
+      const pick = async (n) => {
+        for (const c of seasonsBar.children) c.classList.toggle('on', +c.dataset.n === n);
+        const chip = seasonsBar.querySelector('.on');
+        if (chip) seasonsBar.scrollLeft = chip.offsetLeft - seasonsBar.clientWidth / 2 + chip.clientWidth / 2;
+        list.replaceChildren(h('div', { class: 'spinner' }));
+        try {
+          const s = await api('/api/season', { id, s: n });
+          if (seq !== sheetSeq) return;
+          list.replaceChildren(...s.episodes.map((e) => {
+            const current = now && now.season === n && now.episode === e.n;
+            const when = e.upcoming ? (e.airDate ? 'Airs ' + e.airDate : 'Not aired yet') : (e.runtime ? e.runtime + 'm' : '');
+            return h('div', {
+              class: 'ep' + (current ? ' current' : '') + (e.upcoming ? ' upcoming' : ''),
+              role: 'button',
+              onclick: () => play({ type: 'tv', id, season: n, episode: e.n }),
+            },
+            h('div', { class: 'still' }, e.still ? h('img', { src: e.still, alt: '', loading: 'lazy' }) : null, h('span', {}, 'E' + e.n)),
+            h('div', { class: 'info' }, h('b', {}, e.name), h('small', {}, current ? 'Playing now' : when)));
+          }));
+          // Opened from the Episodes button: jump to the episode that's playing
+          if (jumpToCurrent) { jumpToCurrent = false; list.querySelector('.current')?.scrollIntoView({ block: 'center' }); }
+        } catch (err) {
+          if (seq === sheetSeq) list.replaceChildren(catalogError(err));
+        }
+      };
+      for (const s of t.seasons) {
+        seasonsBar.append(h('button', { class: 'chip', 'data-n': s.n, onclick: () => pick(s.n) }, s.n === 0 ? 'Specials' : `Season ${s.n}`));
+      }
+      const first = seasonN ?? now?.season ?? t.seasons[0]?.n;
+      if (first != null) pick(first);
+    }
+    parts.push(content);
+    body.replaceChildren(...parts);
+  }
+
+  function closeSheet(fromHistory) {
+    if ($('sheet').hidden) return;
+    sheetSeq++;
+    $('sheet').hidden = true;
+    document.body.classList.remove('sheet-open');
+    if (!fromHistory && history.state?.sheet) history.back();
+  }
+  $('sheetClose').addEventListener('click', () => closeSheet());
+  // Phone back gesture / button closes the sheet instead of leaving the page
+  addEventListener('popstate', () => closeSheet(true));
+
+  // ---- Stable address ----
+  // The QR code uses the PC's IP, which the router can change. If this phone can
+  // also reach the PC by name (e.g. desktop-abdi.local), switch to that address,
+  // so a home-screen icon saved from here keeps working after an IP change.
+
+  let nameChecked = false;
+  async function tryLocalName() {
+    if (nameChecked || !state.host) return;
+    nameChecked = true;
+    if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(location.hostname)) return; // already on the name
+    // An icon already saved by IP: moving to another address would leave the app
+    if (navigator.standalone || matchMedia('(display-mode: standalone)').matches) return;
+    const base = `http://${state.host}:${location.port}`;
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 3000);
+    try {
+      const r = await fetch(`${base}/api/ping?t=${encodeURIComponent(token)}`, { cache: 'no-store', signal: ctrl.signal });
+      // 204 with our token means it's this same PC, not another device with that name
+      if (r.status === 204 && $('sheet').hidden) location.replace(`${base}/?t=${encodeURIComponent(token)}`);
+    } catch {} finally {
+      clearTimeout(timer);
+    }
+  }
+
+  // ---- Connection ----
+
+  let es = null;
+
+  function unpaired() {
+    if (es) { es.close(); es = null; }
+    localStorage.removeItem('tw-remote-token');
+    setStatus('off', 'Not paired');
+    closeSheet();
+    showNotice('Pair this phone again', 'This link is no longer valid. In Tinywatch on your PC, click the phone icon in the top bar and scan the new QR code.');
+  }
+
+  function connect() {
+    if (!token) {
+      setStatus('off', 'Not paired');
+      showNotice('Scan to pair', 'In Tinywatch on your PC, click the phone icon in the top bar and scan the QR code with this phone.');
+      return;
+    }
+    es = new EventSource(q('/api/events'));
+    es.onopen = () => {
+      setStatus('on', 'Connected');
+      $('notice').hidden = true;
+      $('app').hidden = false;
+      $('tabs').hidden = false;
+    };
+    es.onmessage = (e) => {
+      try {
+        const hadCatalog = state.catalog;
+        state = JSON.parse(e.data);
+        // Search was just set up on the PC: retry the browse tab
+        if (state.catalog && hadCatalog === false) { browseLoaded = false; homeData = null; titles.clear(); nowKey = '-'; }
+        render();
+        tryLocalName();
+      } catch {}
+    };
+    es.onerror = async () => {
+      setStatus('off', 'Reconnecting');
+      // EventSource hides the status code: check whether the token was reset
+      try {
+        const r = await fetch(q('/api/ping'), { cache: 'no-store' });
+        if (r.status === 401) unpaired();
+      } catch {
+        setStatus('off', 'PC offline');
+      }
+    };
+  }
+
+  // Phones suspend background tabs; reconnect as soon as the page is visible again
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && token && (!es || es.readyState === 2)) {
+      if (es) es.close();
+      connect();
+    }
+  });
+
+  render();
+  connect();
+</script>
+</body>
+</html>

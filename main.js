@@ -1,6 +1,8 @@
 const { app, BrowserWindow, WebContentsView, nativeTheme, session, shell, ipcMain, dialog, clipboard } = require('electron');
 const { autoUpdater } = require('electron-updater');
 const path = require('path');
+const QRCode = require('qrcode');
+const createRemote = require('./remote');
 
 const SITE = 'https://tinywatch.co.uk';
 const ALLOWED_HOSTS = ['tinywatch.co.uk', 'www.tinywatch.co.uk'];
@@ -60,9 +62,9 @@ async function readPlayback() {
     try {
       const r = await f.executeJavaScript(`(() => {
         const v = document.querySelector('video');
-        return v ? { t: v.currentTime, d: v.duration, paused: v.paused } : null;
+        return v ? { t: v.currentTime, d: v.duration, paused: v.paused, volume: v.volume, muted: v.muted } : null;
       })()`);
-      if (r && isFinite(r.d) && r.d > 120 && (!best || r.d > best.d)) best = { ...r, url: f.url };
+      if (r && isFinite(r.d) && r.d > 120 && (!best || r.d > best.d)) best = { ...r, url: f.url, frame: f };
     } catch {}
   }
   return best;
@@ -87,6 +89,7 @@ function formatTime(sec) {
 }
 
 function cleanTitle() {
+  if (!view || view.webContents.isDestroyed()) return null;
   const t = view.webContents.getTitle() || '';
   if (!t || /modern streaming platform/i.test(t)) return null;
   return t.replace(/\s*[|\-–]\s*Tinywatch.*$/i, '').trim() || null;
@@ -387,7 +390,76 @@ async function showUpdateDialog(version) {
   dlg.once('ready-to-show', () => dlg.show());
 }
 
+// ---- Phone remote (see remote.js) ----
+
+let remote, pairWin;
+
+async function pairInfo() {
+  const links = await Promise.all(remote.links().map(async (l) => ({
+    ...l,
+    qr: await QRCode.toDataURL(l.url, { margin: 1, width: 400, errorCorrectionLevel: 'M' }),
+  })));
+  return { links, clients: remote.clientCount, keySource: remote.keySource };
+}
+
+async function showPairDialog() {
+  if (pairWin && !pairWin.isDestroyed()) { pairWin.focus(); return; }
+  try {
+    await remote.enable();
+  } catch (err) {
+    dialog.showErrorBox('Phone remote', `Couldn't start the phone remote.\n\n${err?.message || err}`);
+    return;
+  }
+  const colors = await siteColors();
+  pairWin = new BrowserWindow({
+    parent: win,
+    modal: true,
+    width: 380,
+    height: 660,
+    frame: false,
+    resizable: false,
+    minimizable: false,
+    maximizable: false,
+    show: false,
+    backgroundColor: toHex(colors?.bg) || theme().bg,
+    webPreferences: {
+      preload: path.join(__dirname, 'pair-preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  });
+  pairWin.on('closed', () => { pairWin = null; });
+  pairWin.loadFile(path.join(__dirname, 'pair.html'), { query: { c: colors ? JSON.stringify(colors) : '' } });
+  pairWin.once('ready-to-show', () => pairWin.show());
+}
+
+const fromPair = (e) => pairWin && !pairWin.isDestroyed() && e.sender === pairWin.webContents;
+
+ipcMain.on('remote:open', (e) => { if (e.sender === view?.webContents) showPairDialog(); });
+ipcMain.handle('remote:info', (e) => (fromPair(e) ? pairInfo() : null));
+ipcMain.handle('remote:reset', (e) => { if (fromPair(e)) remote.resetToken(); });
+ipcMain.on('remote:disable', (e) => { if (fromPair(e)) { remote.disable(); pairWin.close(); } });
+ipcMain.handle('remote:setKey', (e, key) => (fromPair(e) ? remote.setKey(key) : null));
+ipcMain.on('remote:tmdb', (e) => { if (fromPair(e)) shell.openExternal('https://www.themoviedb.org/settings/api'); });
+ipcMain.on('remote:close', (e) => { if (fromPair(e)) pairWin.close(); });
+
 app.whenReady().then(() => {
+  remote = createRemote({
+    home: SITE,
+    configPath: path.join(app.getPath('userData'), 'remote.json'),
+    assetsDir: path.join(__dirname, 'build'),
+    getWebContents: () => view?.webContents,
+    readPlayback,
+    getMeta: (pb) => ({
+      title: cleanTitle(),
+      episode: pb ? parseEpisode(pb.url) : undefined,
+      fullscreen: !!win && !win.isDestroyed() && win.isFullScreen(),
+    }),
+    getColors: siteColors,
+    onClientsChanged: (n) => { if (pairWin && !pairWin.isDestroyed()) pairWin.webContents.send('remote:clients', n); },
+  });
+  remote.startIfEnabled();
   connectDiscord();
   setInterval(updatePresence, 5000);
   app.setAppUserModelId('uk.co.tinywatch.desktop');
