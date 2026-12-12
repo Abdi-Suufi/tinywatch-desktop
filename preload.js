@@ -20,6 +20,7 @@ const ICONS = {
 };
 
 let maximized = false;
+let phoneConnected = false;
 let group;
 
 function button(label, icon, channel, extraClass = '') {
@@ -41,12 +42,36 @@ function buildGroup() {
   sep.setAttribute('aria-hidden', 'true');
   group.append(
     sep,
-    button('Phone remote', ICONS.remote, 'remote:open'),
+    button('Phone remote', ICONS.remote, 'remote:open', 'tw-wc-remote'),
     button('Minimize', ICONS.min, 'win:minimize'),
     button(maximized ? 'Restore' : 'Maximize', maximized ? ICONS.restore : ICONS.max, 'win:toggle-max', 'tw-wc-max'),
     button('Close', ICONS.close, 'win:close', 'tw-wc-close'),
   );
+  showPhoneConnected();
 }
+
+// Green dot on the phone icon while a phone is connected to the remote.
+function showPhoneConnected() {
+  const b = group && group.querySelector('.tw-wc-remote');
+  if (!b) return;
+  b.style.position = 'relative';
+  let dot = b.querySelector('.tw-wc-dot');
+  if (phoneConnected && !dot) {
+    dot = document.createElement('span');
+    dot.className = 'tw-wc-dot';
+    dot.setAttribute('aria-hidden', 'true');
+    dot.style.cssText = 'position:absolute;top:5px;right:5px;width:8px;height:8px;border-radius:9999px;background:#22c55e;box-shadow:0 0 0 2px rgba(0,0,0,.6);pointer-events:none;';
+    b.appendChild(dot);
+  } else if (!phoneConnected && dot) {
+    dot.remove();
+  }
+  b.setAttribute('aria-label', phoneConnected ? 'Phone remote (connected)' : 'Phone remote');
+}
+
+ipcRenderer.on('remote:connected', (_e, value) => {
+  phoneConnected = !!value;
+  showPhoneConnected();
+});
 
 function place() {
   if (!document.body) return;

@@ -299,7 +299,10 @@ function createWindow() {
   win.on('resize', layout);
   win.on('maximize', () => { layout(); wc.send('win:maximized', true); });
   win.on('unmaximize', () => { layout(); wc.send('win:maximized', false); });
-  wc.on('did-finish-load', () => wc.send('win:maximized', win.isMaximized()));
+  wc.on('did-finish-load', () => {
+    wc.send('win:maximized', win.isMaximized());
+    wc.send('remote:connected', (remote?.clientCount || 0) > 0);
+  });
   win.on('focus', () => wc.focus());
   win.once('ready-to-show', () => win.show());
 }
@@ -457,7 +460,10 @@ app.whenReady().then(() => {
       fullscreen: !!win && !win.isDestroyed() && win.isFullScreen(),
     }),
     getColors: siteColors,
-    onClientsChanged: (n) => { if (pairWin && !pairWin.isDestroyed()) pairWin.webContents.send('remote:clients', n); },
+    onClientsChanged: (n) => {
+      if (pairWin && !pairWin.isDestroyed()) pairWin.webContents.send('remote:clients', n);
+      if (view && !view.webContents.isDestroyed()) view.webContents.send('remote:connected', n > 0);
+    },
   });
   remote.startIfEnabled();
   connectDiscord();
