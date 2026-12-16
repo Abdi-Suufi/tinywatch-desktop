@@ -1,4 +1,4 @@
-const { app, BrowserWindow, WebContentsView, nativeTheme, session, shell, ipcMain, dialog, clipboard } = require('electron');
+const { app, BrowserWindow, WebContentsView, nativeTheme, session, shell, ipcMain, dialog, clipboard, screen } = require('electron');
 const { autoUpdater } = require('electron-updater');
 const path = require('path');
 const QRCode = require('qrcode');
@@ -62,12 +62,55 @@ async function readPlayback() {
     try {
       const r = await f.executeJavaScript(`(() => {
         const v = document.querySelector('video');
-        return v ? { t: v.currentTime, d: v.duration, paused: v.paused, volume: v.volume, muted: v.muted } : null;
+        if (!v) return null;
+        // The player's own "Resume watching?" panel (Continue / Start over)
+        const resume = [...document.querySelectorAll('button')].some((b) => b.offsetParent !== null && b.innerText.trim() === 'Start over');
+        return { t: v.currentTime, d: v.duration, paused: v.paused, volume: v.volume, muted: v.muted, resume };
       })()`);
       if (r && isFinite(r.d) && r.d > 120 && (!best || r.d > best.d)) best = { ...r, url: f.url, frame: f };
     } catch {}
   }
   return best;
+}
+
+// ---- Cursor hiding while the phone remote is in use ----
+// The mouse pointer would otherwise sit on top of the video. Hidden with CSS in
+// every frame (the player is a cross-origin iframe) and shown again as soon as
+// the real mouse moves. Frames that load while hidden (a new episode) get it too.
+
+const HIDE_CURSOR_ID = 'tw-remote-hide-cursor';
+const HIDE_CURSOR_JS = `(() => {
+  if (document.getElementById('${HIDE_CURSOR_ID}')) return;
+  const s = document.createElement('style');
+  s.id = '${HIDE_CURSOR_ID}';
+  s.textContent = '*, *::before, *::after { cursor: none !important; }';
+  (document.head || document.documentElement).appendChild(s);
+})()`;
+const SHOW_CURSOR_JS = `document.getElementById('${HIDE_CURSOR_ID}')?.remove()`;
+
+let cursorTimer = null;
+let cursorAt = null;
+
+function eachFrame(js) {
+  if (!view || view.webContents.isDestroyed()) return;
+  for (const f of view.webContents.mainFrame.framesInSubtree) f.executeJavaScript(js).catch(() => {});
+}
+
+function hideCursor() {
+  cursorAt = screen.getCursorScreenPoint();
+  eachFrame(HIDE_CURSOR_JS);
+  if (cursorTimer) return;
+  cursorTimer = setInterval(() => {
+    const p = screen.getCursorScreenPoint();
+    if (Math.abs(p.x - cursorAt.x) > 2 || Math.abs(p.y - cursorAt.y) > 2) return showCursor();
+    eachFrame(HIDE_CURSOR_JS);
+  }, 400);
+}
+
+function showCursor() {
+  clearInterval(cursorTimer);
+  cursorTimer = null;
+  eachFrame(SHOW_CURSOR_JS);
 }
 
 function parseEpisode(url) {
@@ -460,6 +503,7 @@ app.whenReady().then(() => {
       fullscreen: !!win && !win.isDestroyed() && win.isFullScreen(),
     }),
     getColors: siteColors,
+    onInput: hideCursor,
     onClientsChanged: (n) => {
       if (pairWin && !pairWin.isDestroyed()) pairWin.webContents.send('remote:clients', n);
       if (view && !view.webContents.isDestroyed()) view.webContents.send('remote:connected', n > 0);

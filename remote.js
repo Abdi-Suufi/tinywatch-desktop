@@ -8,6 +8,7 @@ const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 const createCatalog = require('./catalog');
+const createLibrary = require('./library');
 
 const DEFAULT_PORT = 47820;
 const TICK_MS = 1000;
@@ -68,7 +69,7 @@ function parseNow(pageUrl) {
   }
 }
 
-module.exports = function createRemote({ home, configPath, assetsDir, getWebContents, readPlayback, getMeta, getColors, onClientsChanged }) {
+module.exports = function createRemote({ home, configPath, assetsDir, getWebContents, readPlayback, getMeta, getColors, onClientsChanged, onInput }) {
   let config = { enabled: false, token: newToken(), port: DEFAULT_PORT };
   let portIsSaved = false;
   try {
@@ -93,6 +94,7 @@ module.exports = function createRemote({ home, configPath, assetsDir, getWebCont
   const notifyClients = () => onClientsChanged?.(clients.size);
   const getKey = () => config.tmdbKey || process.env.TINYWATCH_TMDB_KEY || createCatalog.DEFAULT_KEY;
   const catalog = createCatalog(getKey);
+  const library = createLibrary({ getWebContents, catalog });
 
   function watchUrl({ type, id, season, episode }) {
     if (type === 'movie') return `${home}/watch/movie/${id}`;
@@ -101,6 +103,16 @@ module.exports = function createRemote({ home, configPath, assetsDir, getWebCont
 
   // ---- State pushed to phones ----
 
+  // The player is opened with ?time=<seconds> when there's a saved position
+  function resumeTime(frameUrl) {
+    try {
+      const t = Number(new URL(frameUrl).searchParams.get('time'));
+      return Number.isFinite(t) && t > 0 ? Math.floor(t) : null;
+    } catch {
+      return null;
+    }
+  }
+
   async function snapshot() {
     const pb = await readPlayback();
     const meta = getMeta(pb);
@@ -108,6 +120,7 @@ module.exports = function createRemote({ home, configPath, assetsDir, getWebCont
     const now = wc && !wc.isDestroyed() ? parseNow(wc.getURL()) : null;
     const state = { ...meta, hasVideo: !!pb, now, catalog: !!getKey(), host: localName(), colors };
     if (pb) Object.assign(state, { t: pb.t, d: pb.d, paused: pb.paused, volume: pb.volume, muted: pb.muted });
+    if (pb?.resume) state.resume = { at: resumeTime(pb.url) };
     return state;
   }
 
@@ -140,6 +153,7 @@ module.exports = function createRemote({ home, configPath, assetsDir, getWebCont
   async function run(cmd, value) {
     const wc = getWebContents();
     if (!wc || wc.isDestroyed()) return;
+    onInput?.();
 
     if (cmd === 'back') {
       if (wc.navigationHistory.canGoBack()) wc.navigationHistory.goBack();
@@ -168,6 +182,17 @@ module.exports = function createRemote({ home, configPath, assetsDir, getWebCont
 
     const pb = await readPlayback();
     if (!pb) return;
+
+    // Answer the player's "Resume watching?" panel; play while it's up means Continue
+    if (cmd === 'resume' || cmd === 'startOver' || (pb.resume && (cmd === 'toggle' || cmd === 'play'))) {
+      const label = cmd === 'startOver' ? 'Start over' : 'Continue';
+      await pb.frame.executeJavaScript(`(() => {
+        const b = [...document.querySelectorAll('button')].find((b) => b.offsetParent !== null && b.innerText.trim() === ${JSON.stringify(label)});
+        if (b) b.click();
+      })()`, true).catch(() => {});
+      return;
+    }
+
     const n = num(value);
     let js;
     switch (cmd) {
@@ -199,6 +224,7 @@ module.exports = function createRemote({ home, configPath, assetsDir, getWebCont
   const type = (v) => (v === 'movie' || v === 'tv' ? v : null);
   const CATALOG_ROUTES = {
     '/api/home': () => catalog.home(),
+    '/api/lists': () => library.lists(),
     '/api/search': (q) => catalog.search(q.get('q'), q.get('kind')),
     '/api/title': (q) => (type(q.get('type')) && posInt(q.get('id')) ? catalog.title(q.get('type'), posInt(q.get('id'))) : null),
     '/api/season': (q) => (posInt(q.get('id')) && posInt(q.get('s')) !== null ? catalog.season(posInt(q.get('id')), posInt(q.get('s'))) : null),

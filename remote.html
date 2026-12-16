@@ -73,6 +73,11 @@
   button svg { width: 22px; height: 22px; flex: none; }
   button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 700; }
 
+  .resume-title { font-size: 16px; font-weight: 700; }
+  .resume-sub { font-size: 13px; color: var(--muted); margin-top: 2px; }
+  .resume-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+  .resume-btns button { padding: 13px; font-weight: 700; }
+
   .transport { display: grid; grid-template-columns: 1fr 1fr 1.5fr 1fr 1fr; gap: 10px; align-items: center; }
   .transport button { aspect-ratio: 1; flex-direction: column; gap: 2px; font-size: 11px; font-weight: 700; }
   .transport .play { border-radius: 50%; }
@@ -116,6 +121,8 @@
   .tile .name { font-size: 12.5px; font-weight: 600; margin-top: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .tile .meta { font-size: 11.5px; color: var(--muted); }
   .tile:active .poster { transform: scale(.97); }
+  .tile .bar { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: rgba(255, 255, 255, .25); }
+  .tile .bar i { display: block; height: 100%; background: var(--accent); }
   .empty { text-align: center; color: var(--muted); padding: 40px 12px; }
   .empty h2 { color: var(--fg); font-size: 17px; margin: 0 0 6px; }
   .spinner { width: 26px; height: 26px; margin: 40px auto; border-radius: 50%; border: 3px solid var(--panel); border-top-color: var(--accent); animation: spin .8s linear infinite; }
@@ -193,6 +200,15 @@
           <div class="label" id="nowLabel">Now playing</div>
           <div class="title" id="title">Nothing playing</div>
           <div class="sub" id="sub">Start something on your PC</div>
+        </div>
+      </div>
+
+      <div class="card resume" id="resume" hidden>
+        <div class="resume-title">Resume watching?</div>
+        <div class="resume-sub" id="resumeAt"></div>
+        <div class="resume-btns">
+          <button class="primary" data-cmd="resume">Continue</button>
+          <button data-cmd="startOver">Start over</button>
         </div>
       </div>
 
@@ -407,6 +423,9 @@
     $('mute').innerHTML = has && (s.muted || s.volume === 0) ? ICON.muted : ICON.vol;
     $('fs').innerHTML = (s.fullscreen ? ICON.exitFull : ICON.full) + (s.fullscreen ? 'Exit full' : 'Fullscreen');
     $('eps').hidden = s.now?.type !== 'tv';
+    // The player on the PC is asking whether to pick up where you left off
+    $('resume').hidden = !(has && s.resume);
+    $('resumeAt').textContent = s.resume?.at ? `You stopped at ${fmt(s.resume.at)}` : 'Pick up where you left off or start again';
     $('episodesBtn').disabled = !s.catalog;
 
     for (const b of document.querySelectorAll('#tab-remote button[data-cmd]')) {
@@ -430,7 +449,8 @@
   for (const b of document.querySelectorAll('#tab-remote button[data-cmd]')) {
     b.addEventListener('click', () => {
       const v = b.dataset.value;
-      if (b.dataset.cmd === 'toggle' && state.hasVideo) { state.paused = !state.paused; render(); }
+      if (b.dataset.cmd === 'toggle' && state.hasVideo && !state.resume) { state.paused = !state.paused; render(); }
+      if (b.dataset.cmd === 'resume' || b.dataset.cmd === 'startOver') { state.resume = null; render(); }
       if (b.dataset.cmd === 'nextEp') toast('Next episode');
       if (b.dataset.cmd === 'prevEp') toast('Previous episode');
       cmd(b.dataset.cmd, v === undefined ? undefined : Number(v));
@@ -472,6 +492,7 @@
     $('tab-browse').hidden = name !== 'browse';
     scrollTo(0, 0);
     if (name === 'browse' && !browseLoaded) loadBrowse();
+    else if (name === 'browse') loadLists();
   }
   for (const b of document.querySelectorAll('#tabs button')) b.addEventListener('click', () => showTab(b.dataset.tab));
 
@@ -482,6 +503,8 @@
   let searchSeq = 0;
   let searchTimer = null;
   let homeData = null;
+  let listsData = null;
+  let listsSeq = 0;
 
   function tile(it) {
     const meta = [it.year, it.type === 'movie' ? 'Movie' : it.anime ? 'Anime' : 'Show'].filter(Boolean).join(' · ');
@@ -491,6 +514,30 @@
         it.rating ? h('span', { class: 'badge' }, '★ ' + it.rating.toFixed(1)) : null),
       h('div', { class: 'name' }, it.title),
       h('div', { class: 'meta' }, meta));
+  }
+
+  // Continue watching: tap plays straight away from where you left off
+  function continueTile(it) {
+    const meta = it.type === 'movie' ? 'Movie' : `${it.upNext ? 'Up next · ' : ''}S${it.season} · E${it.episode}`;
+    return h('div', { class: 'tile', role: 'button', onclick: () => play({ type: it.type, id: it.id, season: it.season, episode: it.episode }) },
+      h('div', { class: 'poster' },
+        it.poster ? h('img', { src: it.poster, alt: '', loading: 'lazy' }) : null,
+        it.upNext ? null : h('div', { class: 'bar' }, h('i', { style: `width:${Math.round(it.progress * 100)}%` }))),
+      h('div', { class: 'name' }, it.title),
+      h('div', { class: 'meta' }, meta));
+  }
+
+  // Refreshed each time Browse opens, since progress changes while you watch
+  async function loadLists() {
+    const seq = ++listsSeq;
+    try {
+      const data = await api('/api/lists');
+      if (seq !== listsSeq) return;
+      listsData = data;
+    } catch {
+      return;
+    }
+    if (homeData && !$('q').value.trim()) renderHome();
   }
 
   function emptyState(title, text) {
@@ -506,6 +553,11 @@
     const box = $('results');
     box.replaceChildren();
     const wanted = { all: null, movie: 'Popular movies', tv: 'Popular shows', anime: 'Popular anime' }[kind];
+    if (!wanted && listsData) {
+      if (listsData.continue.length) box.append(h('div', { class: 'row-title' }, 'Continue watching'), h('div', { class: 'row' }, listsData.continue.map(continueTile)));
+      const saved = listsData.watchlist.filter((it) => it.poster);
+      if (saved.length) box.append(h('div', { class: 'row-title' }, 'Your watchlist'), h('div', { class: 'row' }, saved.map(tile)));
+    }
     for (const row of homeData.rows) {
       if (wanted && row.title !== wanted) continue;
       if (!row.items.length) continue;
@@ -520,6 +572,7 @@
   async function loadBrowse() {
     browseLoaded = true;
     if ($('q').value.trim()) return runSearch();
+    loadLists();
     if (homeData) return renderHome();
     $('results').replaceChildren(h('div', { class: 'spinner' }));
     try {
