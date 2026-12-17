@@ -233,6 +233,13 @@ module.exports = function createRemote({ home, configPath, assetsDir, getWebCont
   // ---- HTTP ----
 
   const remotePage = () => fs.readFileSync(path.join(__dirname, 'remote.html'));
+  // Read whole into memory: streaming a file out of the packaged app.asar makes
+  // Electron unpack it to %TEMP%, which breaks if Temp is cleared while running
+  let icon = null;
+  const iconPng = () => {
+    if (!icon) { try { icon = fs.readFileSync(path.join(assetsDir, 'icon.png')); } catch { return null; } }
+    return icon;
+  };
 
   function handle(req, res) {
     const url = new URL(req.url, 'http://x');
@@ -246,8 +253,10 @@ module.exports = function createRemote({ home, configPath, assetsDir, getWebCont
       return res.end(remotePage());
     }
     if (req.method === 'GET' && url.pathname === '/icon.png') {
+      const icon = iconPng();
+      if (!icon) { res.writeHead(404); return res.end(); }
       res.writeHead(200, { 'Content-Type': 'image/png' });
-      return fs.createReadStream(path.join(assetsDir, 'icon.png')).pipe(res);
+      return res.end(icon);
     }
     if (req.method === 'GET' && url.pathname === '/manifest.webmanifest') {
       // start_url carries the token so the home-screen icon stays paired
