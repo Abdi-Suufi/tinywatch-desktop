@@ -1,6 +1,6 @@
 {
   "name": "tinywatch-desktop",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "description": "Tinywatch desktop app",
   "main": "main.js",
   "scripts": {
