@@ -10,7 +10,11 @@ const EMBED_HOSTS = [];
 const BLOCKED = ['*://*.doubleclick.net/*', '*://*.popads.net/*'];
 
 const { Client } = require('@xhayper/discord-rpc');
-const ActivityType = { Watching: 3 };
+// Playing rather than Watching: Discord's Active Now card only shows the title
+// and episode for Playing activities
+const ActivityType = { Playing: 0 };
+// Which activity field Discord shows in the friends/member list (default: app name)
+const StatusDisplayType = { Details: 2 };
 
 const DISCORD_CLIENT_ID = '1561584295481712673';
 const appStartedAt = new Date();
@@ -143,7 +147,7 @@ async function updatePresence() {
   busy = true;
   try {
     const pb = await readPlayback();
-    const base = { type: ActivityType.Watching, largeImageKey: 'tinywatch', largeImageText: 'Tinywatch' };
+    const base = { type: ActivityType.Playing, largeImageKey: 'tinywatch', largeImageText: 'Tinywatch' };
 
     if (!pb) {
       if (last.key !== 'browse') {
@@ -152,6 +156,9 @@ async function updatePresence() {
       }
       return;
     }
+
+    // Show the details line instead of just the app name in the friends list
+    base.statusDisplayType = StatusDisplayType.Details;
 
     const title = cleanTitle() || 'Watching on Tinywatch';
     const episode = parseEpisode(pb.url);
@@ -168,8 +175,7 @@ async function updatePresence() {
       return;
     }
 
-    // Start + end timestamps on a Watching activity make Discord draw the
-    // "current time ——— total length" progress bar
+    // Start + end timestamps let Discord show the playback time itself
     const startMs = Date.now() - pb.t * 1000;
     const key = `play|${title}|${episode}`;
     if (last.key !== key || Math.abs(startMs - last.start) > 5000) {
