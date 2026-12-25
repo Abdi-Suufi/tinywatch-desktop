@@ -37,7 +37,7 @@ function lanAddresses() {
   return real.length ? real : out;
 }
 
-// The PC's name on the local network (e.g. desktop-abdi.local), which stays the
+// The PC's name on the local network (e.g. my-pc.local), which stays the
 // same when the router hands out a new IP. Windows answers for it over mDNS.
 function localName() {
   const name = os.hostname().toLowerCase();

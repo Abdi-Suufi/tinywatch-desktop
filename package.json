@@ -1,6 +1,6 @@
 {
   "name": "tinywatch-desktop",
-  "version": "1.2.2",
+  "version": "1.2.3",
   "description": "Tinywatch desktop app",
   "main": "main.js",
   "scripts": {
@@ -30,9 +30,8 @@
       "runAfterFinish": true
     },
     "publish": {
-      "provider": "github",
-      "owner": "Abdi-Suufi",
-      "repo": "tinywatch-desktop"
+      "provider": "generic",
+      "url": "https://download.tinywatch.co.uk"
     },
     "files": [
       "main.js",
