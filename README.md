@@ -1,8 +1,7 @@
 <div align="center">
 
-<img src="build/icon.png" alt="Tinywatch" width="120">
-
 # Tinywatch Desktop
+<img width="1919" height="1079" alt="image" src="https://github.com/user-attachments/assets/fbbc3dcf-8457-4515-a0cb-99bc2504e518" />
 
 **The desktop app for [Tinywatch](https://tinywatch.co.uk).**
 
