@@ -5,7 +5,7 @@
 
 **The desktop app for [Tinywatch](https://tinywatch.co.uk).**
 
-[Download the latest version](https://github.com/Abdi-Suufi/tinywatch-desktop/releases/latest)
+[Download the latest version](https://download.tinywatch.co.uk/Tinywatch-Setup.exe)
 
 </div>
 
@@ -24,8 +24,8 @@
 
 ## Install
 
-1. Open the [latest release](https://github.com/Abdi-Suufi/tinywatch-desktop/releases/latest).
-2. Download **Tinywatch-Setup-x.y.z.exe** and run it.
+1. Download [Tinywatch-Setup.exe](https://download.tinywatch.co.uk/Tinywatch-Setup.exe).
+2. Run it and follow the steps.
 3. Windows may show a **"Windows protected your PC"** warning because the installer isn't code-signed. Click **More info**, then **Run anyway**.
 
 Already installed? The app updates itself, so you don't need to download anything again.
