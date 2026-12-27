@@ -1,8 +1,11 @@
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webFrame } = require('electron');
 
 contextBridge.exposeInMainWorld('tinywatchDesktop', {
   setPresence: (data) => ipcRenderer.send('presence:set', data),
   clearPresence: () => ipcRenderer.send('presence:set', null),
+  // The site's account menu shows its Discord switch only when these exist
+  getDiscordStatus: () => ipcRenderer.invoke('discord:getStatus'),
+  setDiscordStatus: (on) => ipcRenderer.send('discord:setStatus', !!on),
 });
 
 // ---- Window buttons (min / max / close) ----
@@ -97,9 +100,26 @@ ipcRenderer.on('win:maximized', (_e, value) => {
   }
 });
 
-// Wait for 'load' so the site has hydrated before we add nodes to its DOM,
-// then keep the buttons in place as the site re-renders and navigates.
-window.addEventListener('load', () => {
+// Adding nodes before React has hydrated the page makes it throw the server HTML
+// away and re-render. React marks each element it has hydrated with a
+// __reactFiber$ key, which is only visible from the page's own world.
+const HYDRATED_JS = `Object.keys(document.querySelector('nav [data-nav-pill]') || document.body)
+  .some((k) => k.startsWith('__reactFiber$'))`;
+const HYDRATION_TIMEOUT = 5000; // show the buttons anyway if React never starts
+
+async function waitForHydration() {
+  if (location.protocol === 'file:') return; // offline.html has no React
+  const deadline = Date.now() + HYDRATION_TIMEOUT;
+  while (Date.now() < deadline) {
+    if (await webFrame.executeJavaScript(HYDRATED_JS).catch(() => false)) return;
+    await new Promise((resolve) => setTimeout(resolve, 30));
+  }
+}
+
+// Once hydrated, add the buttons, then keep them in place as the site
+// re-renders and navigates.
+window.addEventListener('load', async () => {
+  await waitForHydration();
   place();
   let queued = false;
   new MutationObserver(() => {

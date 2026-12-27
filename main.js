@@ -1,5 +1,6 @@
 const { app, BrowserWindow, WebContentsView, nativeTheme, session, shell, ipcMain, dialog, clipboard, screen } = require('electron');
 const { autoUpdater } = require('electron-updater');
+const fs = require('fs');
 const path = require('path');
 const QRCode = require('qrcode');
 const createRemote = require('./remote');
@@ -23,6 +24,24 @@ let rpcReady = false;
 let last = { key: '', start: 0 };
 let busy = false;
 let reconnectTimer = null;
+
+// Whether to show what's being watched on Discord (switch in the site's account menu)
+const settingsPath = () => path.join(app.getPath('userData'), 'settings.json');
+let discordStatus = true;
+
+function loadSettings() {
+  try { discordStatus = JSON.parse(fs.readFileSync(settingsPath(), 'utf8')).discordStatus !== false; } catch {}
+}
+
+function setDiscordStatus(on) {
+  discordStatus = on;
+  try {
+    fs.writeFileSync(settingsPath(), JSON.stringify({ discordStatus }, null, 2));
+  } catch (err) {
+    console.error('Failed to save settings:', err);
+  }
+  updatePresence();
+}
 
 // Only one pending reconnect at a time, even if both login failure and
 // 'disconnected' fire for the same dropped connection
@@ -145,8 +164,18 @@ function cleanTitle() {
 async function updatePresence() {
   if (busy || !rpcReady || !rpc?.user) return;
   busy = true;
+  const show = discordStatus;
   try {
+    if (!show) {
+      if (last.key !== 'hidden') {
+        await rpc.user.clearActivity();
+        last = { key: 'hidden', start: 0 };
+      }
+      return;
+    }
+
     const pb = await readPlayback();
+    if (!discordStatus) return; // switched off while reading the player
     const base = { type: ActivityType.Playing, largeImageKey: 'tinywatch', largeImageText: 'Tinywatch' };
 
     if (!pb) {
@@ -190,6 +219,8 @@ async function updatePresence() {
     }
   } catch {} finally {
     busy = false;
+    // Switched on/off mid-update: apply it now rather than on the next tick
+    if (show !== discordStatus) updatePresence();
   }
 }
 
@@ -249,6 +280,9 @@ ipcMain.on('win:toggle-max', (e) => {
   win.isMaximized() ? win.unmaximize() : win.maximize();
 });
 ipcMain.on('win:close', (e) => { if (e.sender === view?.webContents) win.close(); });
+
+ipcMain.handle('discord:getStatus', () => discordStatus);
+ipcMain.on('discord:setStatus', (e, on) => { if (e.sender === view?.webContents) setDiscordStatus(!!on); });
 
 function createWindow() {
   const t = theme();
@@ -516,6 +550,7 @@ app.whenReady().then(() => {
     },
   });
   remote.startIfEnabled();
+  loadSettings();
   connectDiscord();
   setInterval(updatePresence, 5000);
   app.setAppUserModelId('uk.co.tinywatch.desktop');
