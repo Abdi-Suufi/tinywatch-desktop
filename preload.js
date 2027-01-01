@@ -6,6 +6,8 @@ contextBridge.exposeInMainWorld('tinywatchDesktop', {
   // The site's account menu shows its Discord switch only when these exist
   getDiscordStatus: () => ipcRenderer.invoke('discord:getStatus'),
   setDiscordStatus: (on) => ipcRenderer.send('discord:setStatus', !!on),
+  // Signs in through the normal browser; the site shows its Google button only when this exists
+  signInWithGoogle: () => ipcRenderer.invoke('google:signIn'),
 });
 
 // ---- Window buttons (min / max / close) ----

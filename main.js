@@ -4,9 +4,13 @@ const fs = require('fs');
 const path = require('path');
 const QRCode = require('qrcode');
 const createRemote = require('./remote');
+const createGoogleSignIn = require('./google-signin');
 
-const SITE = 'https://tinywatch.co.uk';
+// To test against a local copy of the site: TINYWATCH_SITE=http://localhost:3000
+const DEV_SITE = app.isPackaged ? '' : process.env.TINYWATCH_SITE || '';
+const SITE = DEV_SITE || 'https://tinywatch.co.uk';
 const ALLOWED_HOSTS = ['tinywatch.co.uk', 'www.tinywatch.co.uk'];
+if (DEV_SITE) ALLOWED_HOSTS.push(new URL(DEV_SITE).hostname);
 const EMBED_HOSTS = [];
 const BLOCKED = ['*://*.doubleclick.net/*', '*://*.popads.net/*'];
 
@@ -283,6 +287,19 @@ ipcMain.on('win:close', (e) => { if (e.sender === view?.webContents) win.close()
 
 ipcMain.handle('discord:getStatus', () => discordStatus);
 ipcMain.on('discord:setStatus', (e, on) => { if (e.sender === view?.webContents) setDiscordStatus(!!on); });
+
+const signInWithGoogle = createGoogleSignIn({
+  site: SITE,
+  openExternal: (url) => shell.openExternal(url),
+  // Bring the app back in front of the browser
+  onSignedIn: () => {
+    if (!win || win.isDestroyed()) return;
+    if (win.isMinimized()) win.restore();
+    win.show();
+    win.focus();
+  },
+});
+ipcMain.handle('google:signIn', (e) => (e.sender === view?.webContents ? signInWithGoogle() : null));
 
 function createWindow() {
   const t = theme();

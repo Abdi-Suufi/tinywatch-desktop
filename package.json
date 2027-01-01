@@ -1,6 +1,6 @@
 {
   "name": "tinywatch-desktop",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Tinywatch desktop app",
   "main": "main.js",
   "scripts": {
@@ -41,6 +41,7 @@
       "update.html",
       "update-preload.js",
       "remote.js",
+      "google-signin.js",
       "catalog.js",
       "library.js",
       "remote.html",
